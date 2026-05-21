@@ -2,6 +2,9 @@
 
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { SiteVariantProvider } from './context/SiteVariantContext';
+import { AiSummaryActivityProvider } from './context/AiSummaryActivityContext';
+import { PrototypeExperimentProvider } from './context/PrototypeExperimentContext';
+import { PrototypeToolbarInit } from './components/PrototypeToolbarInit';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
 import { MainContent } from './components/MainContent';
@@ -745,7 +748,10 @@ const App: React.FC = () => {
   const isAssessmentResultView = currentView === 'assessment-result' || currentView === 'badge-achievement';
 
   return (
+    <PrototypeExperimentProvider>
+    <AiSummaryActivityProvider>
     <SiteVariantProvider>
+    <PrototypeToolbarInit />
     <div className="flex flex-col h-screen bg-[var(--cds-color-grey-25)] text-[var(--cds-color-grey-975)]">
       <Header 
         currentSP={dailySP} // Use daily SP for the header goal
@@ -991,6 +997,8 @@ const App: React.FC = () => {
       </div>
     </div>
     </SiteVariantProvider>
+    </AiSummaryActivityProvider>
+    </PrototypeExperimentProvider>
   );
 };
 

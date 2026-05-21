@@ -181,6 +181,49 @@ input, button, textarea, select {
    Animations
    ============================================ */
 
+/* AI today summary — clockwise purple/blue stroke while analyzing (Figma 1412:11473) */
+.ai-summary-card--loading {
+  position: relative;
+  border-radius: var(--cds-border-radius-200);
+  padding: 1px;
+  overflow: hidden;
+}
+
+.ai-summary-card--loading::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 220%;
+  height: 220%;
+  transform: translate(-50%, -50%);
+  background: conic-gradient(
+    from 0deg,
+    #9333ea 0deg,
+    var(--cds-color-blue-700) 90deg,
+    #9333ea 180deg,
+    var(--cds-color-blue-700) 270deg,
+    #9333ea 360deg
+  );
+  animation: ai-summary-border-rotate 1.75s linear infinite;
+}
+
+@keyframes ai-summary-border-rotate {
+  from {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+.ai-summary-card__inner {
+  position: relative;
+  z-index: 1;
+  background: var(--cds-color-white);
+  border-radius: calc(var(--cds-border-radius-200) - 1px);
+}
+
 /* Sparkle Burst Animation */
 @keyframes sparkle-burst {
   0% {

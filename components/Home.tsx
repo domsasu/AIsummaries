@@ -20,6 +20,14 @@ import {
 } from '../skills';
 import { useSiteVariant } from '../context/SiteVariantContext';
 import { MiniFeed } from './MiniFeed';
+import { AiTodaySummaryBaseline, AiTodaySummaryCard } from './AiTodaySummaryCard';
+import { useAiSummaryActivity } from '../context/AiSummaryActivityContext';
+import { usePrototypeExperiment } from '../context/PrototypeExperimentContext';
+import { PROTO_REPLAY_AI_SUMMARY_EVENT } from '../config/prototypeToolbar';
+import {
+  averageAssessmentScorePercent,
+  type AiSummaryBodyContext,
+} from '../config/aiSummaryActivityStates';
 import type { FeedCohortId } from '../constants/feedCohorts';
 import { FEED_COHORT_META } from '../constants/feedCohorts';
 import {
@@ -637,7 +645,12 @@ export const Home: React.FC<HomeProps> = ({
     enrolledCoursesLoading = false,
 }) => {
   const { variant, surface } = useSiteVariant();
+  const { isExperimentB } = usePrototypeExperiment();
+  const { activityStateId, playEntranceAnimation, setActivityStateId, clearEntranceAnimation } =
+    useAiSummaryActivity();
   const streakHoursCompletedToday = 0;
+  const [homeReplayNonce, setHomeReplayNonce] = useState(0);
+  const hasScheduledInitialEntrance = useRef(false);
 
   const [selectedChip, setSelectedChip] = useState('chip1');
   const [selectedCohort, setSelectedCohort] = useState<CohortId>('workingparents');
@@ -670,10 +683,18 @@ export const Home: React.FC<HomeProps> = ({
       void v.play().catch(() => {});
     }
   }, [miniFeedPreviewVideosActive, introVideoEnded]);
+
+  useEffect(() => {
+    const onReplay = () => setHomeReplayNonce((n) => n + 1);
+    window.addEventListener(PROTO_REPLAY_AI_SUMMARY_EVENT, onReplay);
+    return () => window.removeEventListener(PROTO_REPLAY_AI_SUMMARY_EVENT, onReplay);
+  }, []);
   
   // Animated percentage counter state
   const [displayedPercentage, setDisplayedPercentage] = useState(0);
   const [isBreathing, setIsBreathing] = useState(false);
+  /** True after counter + bar width transition finish — gates AI summary loading sequence. */
+  const [progressFillComplete, setProgressFillComplete] = useState(false);
   
   // Calculate career progress percentage
   const isAssessmentComplete = !!assessmentResults;
@@ -701,41 +722,44 @@ export const Home: React.FC<HomeProps> = ({
 
   // Animate course completion percentage when intro modal closes or when returning to homepage
   useEffect(() => {
-    // Don't start animation until intro modal is closed
-    if (!introModalClosed) return;
-    
-    // Reset to 0 when animation should start
+    if (!introModalClosed) {
+      setProgressFillComplete(false);
+      return;
+    }
+
     setDisplayedPercentage(0);
     setIsBreathing(false);
-    
-    let intervalId: NodeJS.Timeout | null = null;
-    
-    // Start animation after a small delay (target = course completion, not career progress)
+    setProgressFillComplete(false);
+
+    let intervalId: ReturnType<typeof setInterval> | null = null;
+    let barTransitionDoneId: ReturnType<typeof setTimeout> | null = null;
+
     const startDelay = setTimeout(() => {
       const targetPercentage = completionPercentage;
-      const duration = 1500; // 1.5 seconds
+      const duration = 700;
       const steps = targetPercentage;
       const stepDuration = duration / Math.max(steps, 1);
-      
+
       let currentStep = 0;
       intervalId = setInterval(() => {
         currentStep++;
         setDisplayedPercentage(Math.min(currentStep, targetPercentage));
-        
+
         if (currentStep >= targetPercentage) {
           if (intervalId) clearInterval(intervalId);
-          // Trigger breathing animation
           setIsBreathing(true);
-          setTimeout(() => setIsBreathing(false), 600);
+          setTimeout(() => setIsBreathing(false), 400);
+          barTransitionDoneId = setTimeout(() => setProgressFillComplete(true), 300);
         }
       }, stepDuration);
-    }, 300);
-    
+    }, 150);
+
     return () => {
       clearTimeout(startDelay);
       if (intervalId) clearInterval(intervalId);
+      if (barTransitionDoneId) clearTimeout(barTransitionDoneId);
     };
-  }, [introModalClosed, completionPercentage]); // Trigger when modal closes or course completion changes
+  }, [introModalClosed, completionPercentage, homeReplayNonce]);
 
   // Calculate today's learning plan based on recommended 30 min option
   const todaysPlan = useMemo(() => {
@@ -786,30 +810,25 @@ export const Home: React.FC<HomeProps> = ({
     };
   }, [courseData]);
 
-  // Typewriter animation state for today's plan description
-  const [typedText, setTypedText] = useState('');
-  const [isTypingComplete, setIsTypingComplete] = useState(false);
-  
   useEffect(() => {
-    if (!introModalClosed) return;
-    
-    const text = todaysPlan.description;
-    let index = 0;
-    setTypedText('');
-    setIsTypingComplete(false);
-    
-    const typeInterval = setInterval(() => {
-      if (index < text.length) {
-        setTypedText(text.slice(0, index + 1));
-        index++;
-      } else {
-        setIsTypingComplete(true);
-        clearInterval(typeInterval);
-      }
-    }, 25);
-    
-    return () => clearInterval(typeInterval);
-  }, [todaysPlan.description, introModalClosed]);
+    if (!progressFillComplete || !isExperimentB || homeReplayNonce !== 0) return;
+    if (hasScheduledInitialEntrance.current) return;
+    hasScheduledInitialEntrance.current = true;
+    setActivityStateId(activityStateId, { animate: true });
+  }, [progressFillComplete, isExperimentB, homeReplayNonce, activityStateId, setActivityStateId]);
+
+  const aiSummaryBodyContext = useMemo<AiSummaryBodyContext>(
+    () => ({
+      courseProgressDescription: todaysPlan.description,
+      careerGoal: 'Data Analyst',
+      moduleFocus: 'visualizing and reporting clean data',
+      moduleSkills: 'visualization and reporting skills',
+      assessmentScorePercent: averageAssessmentScorePercent(assessmentResults) ?? 65,
+    }),
+    [todaysPlan.description, assessmentResults]
+  );
+
+  const handleEntranceAnimationConsumed = clearEntranceAnimation;
 
   return (
     <div className="flex-1 bg-[var(--cds-color-white)] overflow-y-auto custom-scrollbar">
@@ -865,10 +884,10 @@ export const Home: React.FC<HomeProps> = ({
                 </span>
               </div>
               {/* Course progress: bar + label to the right */}
-              <div className="mt-[12pt] flex w-full max-w-[560px] items-center gap-3">
+              <div id="proto-course-progress" className="mt-[12pt] flex w-full max-w-[560px] items-center gap-3">
                 <div className="h-2 w-full max-w-[296px] min-w-0 shrink bg-[var(--cds-color-grey-200)] rounded-full overflow-hidden">
                   <div
-                    className="h-full bg-[var(--cds-color-green-700)] rounded-full transition-all duration-500 ease-out"
+                    className="h-full bg-[var(--cds-color-green-700)] rounded-full transition-all duration-300 ease-out"
                     style={{ width: `${Math.min(100, Math.max(0, displayedPercentage))}%` }}
                     role="progressbar"
                     aria-valuenow={displayedPercentage}
@@ -888,7 +907,7 @@ export const Home: React.FC<HomeProps> = ({
             
             {/* Left: Course Card - slides up from below into position */}
             <div className="lg:col-span-9 min-w-0 animate-widget-slide-up self-start">
-              <div className="bg-[var(--cds-color-white)] rounded-[var(--cds-border-radius-200)] min-h-[300px] flex flex-col relative overflow-visible">
+              <div id="proto-up-next-card" className="bg-[var(--cds-color-white)] rounded-[var(--cds-border-radius-200)] min-h-[300px] flex flex-col relative overflow-visible">
                 {/* Background SVG - Cropped on right side */}
                 <div className="absolute right-0 top-0 bottom-0 w-[50%] overflow-hidden pointer-events-none">
                   <img 
@@ -914,22 +933,20 @@ export const Home: React.FC<HomeProps> = ({
                       </div>
                     </div>
 
-                    {/* AI Summary (What you will learn today) */}
-                    {todaysPlan.firstLesson && (
-                      <div className="mt-5 w-full">
-                        <div className="w-full rounded-[var(--cds-border-radius-100)] border border-[var(--cds-color-grey-100)] bg-[var(--cds-color-white)] p-4">
-                          <div className="flex items-start gap-2.5 mb-3">
-                            <Icons.CoachSparkle className="w-4 h-4 shrink-0" />
-                            <h3 className="cds-subtitle-sm text-[var(--cds-color-grey-975)]">
-                              By continuing, you will learn:
-                            </h3>
-                          </div>
-                          <p className="cds-body-secondary text-[var(--cds-color-grey-600)] leading-relaxed">
-                            {todaysPlan.description}
-                          </p>
-                        </div>
-                      </div>
-                    )}
+                    {todaysPlan.firstLesson &&
+                      (isExperimentB ? (
+                        <AiTodaySummaryCard
+                          key={homeReplayNonce}
+                          activityStateId={activityStateId}
+                          bodyContext={aiSummaryBodyContext}
+                          start={progressFillComplete}
+                          playEntranceAnimation={playEntranceAnimation}
+                          replayKey={homeReplayNonce}
+                          onEntranceAnimationConsumed={handleEntranceAnimationConsumed}
+                        />
+                      ) : (
+                        <AiTodaySummaryBaseline description={todaysPlan.description} />
+                      ))}
 
                     <div className="mt-6 flex w-full flex-row flex-wrap items-center justify-between gap-4 pb-1">
                       <button
