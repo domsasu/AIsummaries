@@ -312,7 +312,7 @@ function RecentCertificates() {
     { title: 'Generative AI: Introduction and Application' },
   ];
   return (
-    <div className="rounded-[var(--cds-border-radius-200)] border border-[var(--cds-color-grey-100)] bg-[var(--cds-color-white)] p-5 shadow-[var(--cds-elevation-level1)]">
+    <div className="rounded-[var(--cds-border-radius-200)] border border-[var(--cds-color-grey-100)] bg-[var(--cds-color-white)] p-5">
       <h3 className="cds-subtitle-md text-[var(--cds-color-grey-975)] mb-4">Recent certificates</h3>
       <ul className="space-y-4">
         {items.map((item) => (
@@ -444,7 +444,7 @@ function FeaturedInProgressProgramCard({
   );
 
   return (
-    <div className="rounded-[var(--cds-border-radius-200)] border border-[var(--cds-color-grey-100)] bg-[var(--cds-color-white)] shadow-[var(--cds-elevation-level1)] overflow-hidden">
+    <div className="rounded-[var(--cds-border-radius-200)] border border-[var(--cds-color-grey-100)] bg-[var(--cds-color-white)] overflow-hidden">
       <div className="p-5">
         <div className="flex items-start gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--cds-border-radius-100)] border border-[var(--cds-color-grey-100)] bg-[var(--cds-color-white)]">
@@ -560,7 +560,7 @@ function OtherProgramsRow({
 
   return (
     <div
-      className={`${aiSummaryOpen ? 'overflow-visible' : 'overflow-hidden'} rounded-[var(--cds-border-radius-200)] border border-[var(--cds-color-grey-100)] bg-[var(--cds-color-white)] shadow-[var(--cds-elevation-level1)]`}
+      className={`${aiSummaryOpen ? 'overflow-visible' : 'overflow-hidden'} rounded-[var(--cds-border-radius-200)] border border-[var(--cds-color-grey-100)] bg-[var(--cds-color-white)]`}
     >
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,5fr)_minmax(0,8fr)] lg:items-stretch">
         <div className="min-w-0 w-full border-b border-[var(--cds-color-grey-100)] px-4 py-4 sm:px-4 sm:py-5 lg:border-b-0 lg:py-5 lg:pr-6">
@@ -652,7 +652,7 @@ function OtherProgramsRow({
                 } ${aiSummaryOpen ? 'justify-start' : 'justify-center'}`}
               >
                 {aiSummaryOpen ? (
-                  <div className="min-w-0 rounded-t-[var(--cds-border-radius-200)] bg-[var(--cds-color-white)] px-3 pb-1 pt-1 sm:px-4 sm:pb-1 sm:pt-1">
+                  <div className="min-w-0 rounded-t-[var(--cds-border-radius-200)] bg-[var(--cds-color-white)] px-3 pb-[10pt] pt-1 sm:px-4 sm:pb-[10pt] sm:pt-1">
                     <AiTodaySummaryCard
                       containment="nested"
                       domId="proto-ai-summary-other-programs-row"

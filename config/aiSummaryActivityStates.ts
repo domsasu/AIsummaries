@@ -81,7 +81,7 @@ const RAW_STATES: AiSummaryActivityState[] = [
     getBody: (ctx) => {
       const score = formatAssessmentScoreShort(ctx.assessmentScorePercent);
       const skills = formatSkillsShort(ctx.courseProgressDescription);
-      return `${score} Today's 30 min plan covers ${skills} to build on what you know.`;
+      return `${score} In just 5 minutes you'll cover ${skills} to build on what you know.`;
     },
   },
   {
@@ -122,7 +122,7 @@ export function clampAiSummaryBody(text: string): string {
 
 function buildTodayPlanLine(ctx: AiSummaryBodyContext, closing: string): string {
   const skills = formatSkillsShort(ctx.courseProgressDescription);
-  return `In 30 min you'll cover ${skills}. ${closing}`;
+  return `In just 5 minutes you'll cover ${skills}. ${closing}`;
 }
 
 function extractSkillPhrase(courseProgressDescription: string): string {
