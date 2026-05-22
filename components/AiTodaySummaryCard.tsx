@@ -7,7 +7,7 @@ import {
   type AiSummaryBodyContext,
 } from '../config/aiSummaryActivityStates';
 
-const REVEAL_DELAY_MS = 1500;
+export const AI_SUMMARY_REVEAL_DELAY_MS = 1500;
 const TYPE_INTERVAL_MS = 25;
 
 type Phase = 'waiting' | 'analyzing' | 'typing' | 'done';
@@ -22,6 +22,14 @@ interface AiTodaySummaryCardProps {
   /** Bumped on replay to reset internal phase timers. */
   replayKey: number;
   onEntranceAnimationConsumed: () => void;
+  /** Override root wrapper id when multiple summaries can exist in the DOM. */
+  domId?: string;
+  /** Extra classes on the root wrapper (default includes `mt-5`). */
+  summaryRootClassName?: string;
+  /** `nested` — no inner purple frame; for use inside another bordered surface (Figma Video Preview V2). */
+  containment?: 'standalone' | 'nested';
+  /** Skip analyzing delay + inner loading chrome; go straight to typewriter (e.g. parent already showed pill border). */
+  omitAnalyzingPhase?: boolean;
 }
 
 /** Video Preview V2 — activity-based AI summary (Figma 1412:11290). */
@@ -32,7 +40,12 @@ export function AiTodaySummaryCard({
   playEntranceAnimation,
   replayKey,
   onEntranceAnimationConsumed,
+  domId = 'proto-ai-summary',
+  summaryRootClassName,
+  containment = 'standalone',
+  omitAnalyzingPhase = false,
 }: AiTodaySummaryCardProps) {
+  const isNested = containment === 'nested';
   const state = useMemo(() => getAiSummaryState(activityStateId), [activityStateId]);
   const fullTitle = state.title;
   const fullBody = useMemo(() => state.getBody(bodyContext), [state, bodyContext]);
@@ -56,6 +69,20 @@ export function AiTodaySummaryCard({
       return;
     }
 
+    if (omitAnalyzingPhase) {
+      if (fullBody == null) {
+        setPhase('done');
+        setTypedText('');
+        onEntranceAnimationConsumed();
+        return;
+      }
+      setPhase('typing');
+      setTypedText('');
+      return () => {
+        sequenceRef.current += 1;
+      };
+    }
+
     setPhase('analyzing');
     setTypedText('');
 
@@ -67,13 +94,13 @@ export function AiTodaySummaryCard({
         return;
       }
       setPhase('typing');
-    }, REVEAL_DELAY_MS);
+    }, AI_SUMMARY_REVEAL_DELAY_MS);
 
     return () => {
       window.clearTimeout(revealTimer);
       sequenceRef.current += 1;
     };
-  }, [start, playEntranceAnimation, activityStateId, fullBody, replayKey, onEntranceAnimationConsumed]);
+  }, [start, playEntranceAnimation, omitAnalyzingPhase, activityStateId, fullBody, replayKey, onEntranceAnimationConsumed]);
 
   useEffect(() => {
     if (phase !== 'typing' || fullBody == null) return;
@@ -108,26 +135,47 @@ export function AiTodaySummaryCard({
   const header = isAnalyzing ? AI_SUMMARY_LOADING_TITLE : fullTitle;
   const showBody = !isAnalyzing && fullBody != null;
 
+  const rootClass = ['mt-5 w-full', summaryRootClassName].filter(Boolean).join(' ');
+
+  const headerRow = (
+    <div className="flex items-start gap-1">
+      <Icons.AIGenerateBranded className="h-4 w-4 shrink-0 text-[var(--cds-color-grey-975)]" />
+      <h3 className="cds-subtitle-sm text-[var(--cds-color-grey-975)]">{header}</h3>
+    </div>
+  );
+
   return (
-    <div id="proto-ai-summary" className="mt-5 w-full" data-ai-summary-state={activityStateId}>
+    <div id={domId} className={rootClass} data-ai-summary-state={activityStateId} data-ai-summary-containment={containment}>
       <div
         className={
           isAnalyzing
-            ? 'ai-summary-card--loading min-h-[50px]'
-            : 'flex w-full flex-col gap-2 rounded-[var(--cds-border-radius-200)] border border-[#9333ea] bg-[var(--cds-color-white)] p-4'
+            ? [
+                'ai-summary-card--loading min-h-[50px]',
+                isNested ? 'ai-summary-card--nested' : '',
+              ]
+                .filter(Boolean)
+                .join(' ')
+            : isNested
+              ? 'flex w-full flex-col gap-0 border-0 bg-transparent p-0'
+              : 'flex w-full flex-col gap-2 rounded-[var(--cds-border-radius-200)] border border-[var(--cds-color-purple-700)] bg-[var(--cds-color-white)] p-4'
         }
       >
         <div
           className={
             isAnalyzing
-              ? 'ai-summary-card__inner flex w-full flex-col gap-2 p-4'
-              : 'flex w-full flex-col gap-2'
+              ? [
+                  'ai-summary-card__inner flex w-full flex-col gap-2',
+                  isNested ? 'p-3 sm:p-4' : 'p-4',
+                  isNested ? 'ai-summary-card__inner--nested' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ')
+              : isNested
+                ? 'flex w-full flex-col gap-0'
+                : 'flex w-full flex-col gap-2'
           }
         >
-          <div className="flex items-start gap-1">
-            <Icons.AIGenerateBranded className="h-4 w-4 shrink-0 text-[var(--cds-color-grey-975)]" />
-            <h3 className="cds-subtitle-sm text-[var(--cds-color-grey-975)]">{header}</h3>
-          </div>
+          {headerRow}
           {showBody && (
             <p className="cds-body-tertiary line-clamp-3 min-h-[18px] text-[var(--cds-color-grey-600)] leading-[18px]">
               {typedText}

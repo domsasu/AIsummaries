@@ -1,7 +1,9 @@
 
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { averageAssessmentScorePercent, type AiSummaryBodyContext } from '../config/aiSummaryActivityStates';
 import { CourseData, Lesson, Status } from '../types';
 import { courseCompletionDisplayPercent } from '../skills';
+import { AiTodaySummaryCard, AI_SUMMARY_REVEAL_DELAY_MS } from './AiTodaySummaryCard';
 import { LetterAvatar } from './WeeklyLearningLeaderboard';
 
 interface MyLearningProps {
@@ -14,35 +16,26 @@ interface MyLearningProps {
   assessmentResults?: Record<string, number> | null;
 }
 
-type TabId = 'in-progress' | 'saved' | 'completed' | 'skills';
+type TabId = 'my-plan' | 'in-progress' | 'completed' | 'saved' | 'skills' | 'certificates';
 
 const TABS: { id: TabId; label: string }[] = [
+  { id: 'my-plan', label: 'My plan' },
   { id: 'in-progress', label: 'In progress' },
   { id: 'completed', label: 'Completed' },
   { id: 'saved', label: 'Saved' },
-  { id: 'skills', label: 'Certificates & Badges' },
+  { id: 'skills', label: 'Skills' },
+  { id: 'certificates', label: 'Certificates' },
 ];
 
 /* ------------------------------------------------------------------ */
-/*  March 2026 calendar data                                          */
+/*  April 2026 calendar (Figma — My Learning)                         */
 /* ------------------------------------------------------------------ */
-const MARCH_2026_OFFSET = 6; // March 1 2026 is a Sunday → 6 blank cells (Mon-start grid)
-const MARCH_2026_DAYS = 31;
-const TODAY = 24;
-const COMPLETED_DAYS = new Set([2, 3, 5, 9, 10, 11, 12, 16, 17, 18, 19, 20, 23]);
+const APRIL_2026_DAYS = 30;
+/** April 1, 2026 is Wednesday; Monday-first grid → 2 leading blanks */
+const APRIL_2026_LEADING_BLANKS_MON = 2;
+const CAL_TODAY = 15;
+const COMPLETED_DAYS = new Set([2, 3, 5, 9, 10, 11, 12, 14, 16, 17, 18, 19, 20, 23]);
 const ALL_GOALS_DAYS = new Set([3, 10, 11, 17, 18, 19]);
-
-/* ------------------------------------------------------------------ */
-/*  Mock enrolled specialization data                                 */
-/* ------------------------------------------------------------------ */
-const SENSORY_DESCRIPTION =
-  'Foundations of Sensory Science explores how to use human senses to evaluate a wide variety of food, beverage, and non-food products. This specialization is for anyone interested in understanding and deepening their appreciation of products that are experienced with the senses. This may include people interested in sensory science as a profession, consumer';
-const SENSORY_COURSES = [
-  'Introduction to Sensory Science',
-  'Sensory Practices and Principles',
-  'Advanced Sensory Evaluation',
-  'Sensory Science Capstone',
-];
 
 /* ------------------------------------------------------------------ */
 /*  Left Sidebar                                                      */
@@ -57,7 +50,7 @@ function TodaysGoals() {
   return (
     <div className="rounded-[var(--cds-border-radius-200)] border border-[var(--cds-color-grey-100)] bg-[var(--cds-color-white)] p-4">
       <h3 className="cds-action-secondary text-[var(--cds-color-grey-975)] mb-3">
-        Today's goals
+        Today&apos;s goals
       </h3>
       <ul className="space-y-2.5">
         {items.map((item) => (
@@ -76,18 +69,15 @@ function TodaysGoals() {
 }
 
 function LearningPlanCalendar() {
-  // Sunday-start calendar (per Figma)
-  const dayHeaderLabels = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
-  // March 1, 2026 is a Sunday → offset 0 for Sunday-start grid
-  const sundayOffset = 0;
+  const dayHeaderLabels = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
 
-  const blanks = Array.from({ length: sundayOffset }, (_, i) => (
+  const blanks = Array.from({ length: APRIL_2026_LEADING_BLANKS_MON }, (_, i) => (
     <div key={`blank-${i}`} />
   ));
 
-  const days = Array.from({ length: MARCH_2026_DAYS }, (_, i) => {
+  const days = Array.from({ length: APRIL_2026_DAYS }, (_, i) => {
     const day = i + 1;
-    const isToday = day === TODAY;
+    const isToday = day === CAL_TODAY;
     const isAllGoals = ALL_GOALS_DAYS.has(day);
     const isCompleted = COMPLETED_DAYS.has(day);
 
@@ -97,7 +87,7 @@ function LearningPlanCalendar() {
       cellClass += ' border-2 border-[var(--cds-color-emphasis-quaternary-bg-strong)] text-[var(--cds-color-emphasis-quaternary-bg-strong)]';
     } else if (isCompleted || isAllGoals) {
       cellClass += ' relative text-[var(--cds-color-grey-975)]';
-    } else if (day > TODAY) {
+    } else if (day > CAL_TODAY) {
       cellClass += ' text-[var(--cds-color-grey-400)]';
     } else {
       cellClass += ' text-[var(--cds-color-grey-975)]';
@@ -119,7 +109,7 @@ function LearningPlanCalendar() {
     <div className="rounded-[var(--cds-border-radius-200)] border border-[var(--cds-color-grey-100)] bg-[var(--cds-color-white)] p-5">
       {/* Month header */}
       <div className="mb-2 flex items-center justify-between">
-        <span className="cds-subtitle-md text-[var(--cds-color-grey-975)]">January 2026</span>
+        <span className="cds-subtitle-md text-[var(--cds-color-grey-975)]">April 2026</span>
         <div className="flex items-center gap-1">
           <button type="button" className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-[var(--cds-color-grey-50)] text-[var(--cds-color-grey-600)]">
             <span className="material-symbols-rounded" style={{ fontSize: 18 }}>chevron_left</span>
@@ -147,7 +137,7 @@ function LearningPlanCalendar() {
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 cds-body-tertiary text-[var(--cds-color-grey-600)]">
         <span className="flex items-center gap-1.5">
           <span className="inline-block h-1.5 w-1.5 rounded-full bg-[var(--cds-color-emphasis-quaternary-bg-strong)]" />
-          1+ items completed
+          1+ daily goals completed
         </span>
         <span className="flex items-center gap-1.5">
           <span className="inline-block h-0.5 w-3 rounded-full bg-[var(--cds-color-emphasis-quaternary-bg-strong)]" />
@@ -160,16 +150,16 @@ function LearningPlanCalendar() {
         <p className="cds-subtitle-md text-[var(--cds-color-grey-600)] mb-3">Last 4 weeks</p>
         <div className="flex gap-6">
           <div>
-            <p className="cds-title-xs text-[var(--cds-color-grey-975)]">20</p>
+            <p className="cds-title-xs text-[var(--cds-color-grey-975)]">0</p>
             <p className="cds-body-tertiary text-[var(--cds-color-grey-600)]">Daily goals completed</p>
           </div>
           <div>
-            <p className="cds-title-xs text-[var(--cds-color-grey-975)]">50</p>
-            <p className="cds-body-tertiary text-[var(--cds-color-grey-600)]">Minutes learned</p>
+            <p className="cds-title-xs text-[var(--cds-color-grey-975)]">2</p>
+            <p className="cds-body-tertiary text-[var(--cds-color-grey-600)]">Items completed</p>
           </div>
           <div>
-            <p className="cds-title-xs text-[var(--cds-color-grey-975)]">20</p>
-            <p className="cds-body-tertiary text-[var(--cds-color-grey-600)]">Items completed</p>
+            <p className="cds-title-xs text-[var(--cds-color-grey-975)]">49</p>
+            <p className="cds-body-tertiary text-[var(--cds-color-grey-600)]">Minutes learned</p>
           </div>
         </div>
       </div>
@@ -316,184 +306,423 @@ export function MiniLeaderboardRow({
   );
 }
 
-function CohortLeaderboard({
-  selectedCohort,
-  onSelectCohort,
-}: {
-  selectedCohort: CohortId;
-  onSelectCohort: (id: CohortId) => void;
-}) {
-  const activeCohort = COHORTS.find((c) => c.id === selectedCohort);
-
+function RecentCertificates() {
+  const items = [
+    { title: 'AI-Powered Productivity for Business Comm' },
+    { title: 'Generative AI: Introduction and Application' },
+  ];
   return (
-    <div className="rounded-[var(--cds-border-radius-200)] border border-[var(--cds-color-grey-100)] bg-[var(--cds-color-white)] p-4">
-      {/* Header */}
-      <div className="mb-3 flex items-center justify-between">
-        <h3 className="cds-subtitle-md text-[var(--cds-color-grey-975)]">Cohorts</h3>
-        <button
-          type="button"
-          className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-[var(--cds-color-grey-50)] text-[var(--cds-color-grey-600)] hover:text-[var(--cds-color-grey-975)] transition-colors"
-          aria-label="Join a cohort"
-        >
-          <span className="material-symbols-rounded" style={{ fontSize: 20 }}>add</span>
-        </button>
-      </div>
-
-      {/* Cohort chips */}
-      <div className="flex flex-wrap gap-2">
-        {COHORTS.map((cohort) => {
-          const isActive = cohort.id === selectedCohort;
-          return (
-            <button
-              key={cohort.id}
-              type="button"
-              onClick={() => onSelectCohort(cohort.id)}
-              className={`cds-body-tertiary rounded-[var(--cds-border-radius-400)] px-3 py-1.5 transition-colors ${
-                isActive
-                  ? 'bg-[var(--cds-color-grey-800)] text-[var(--cds-color-white)]'
-                  : 'bg-[var(--cds-color-white)] border border-[var(--cds-color-grey-100)] text-[var(--cds-color-grey-975)] hover:bg-[var(--cds-color-grey-25)]'
-              }`}
-            >
-              {cohort.label}{' '}
-              <span className={isActive ? 'text-[var(--cds-color-grey-200)]' : 'text-[var(--cds-color-grey-600)]'}>
-                {cohort.members.toLocaleString()}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      {activeCohort && (
-        <div className="mt-4 pt-4 border-t border-[var(--cds-color-grey-100)]">
-          <p className="cds-action-secondary text-[var(--cds-color-grey-975)]">{activeCohort.label}</p>
-          <p className="cds-body-secondary text-[var(--cds-color-grey-600)] mt-1">
-            {activeCohort.members.toLocaleString()} members
-          </p>
-          <p className="cds-body-secondary text-[var(--cds-color-grey-700)] mt-3 leading-snug">
-            {activeCohort.summary}
-          </p>
-        </div>
-      )}
+    <div className="rounded-[var(--cds-border-radius-200)] border border-[var(--cds-color-grey-100)] bg-[var(--cds-color-white)] p-5 shadow-[var(--cds-elevation-level1)]">
+      <h3 className="cds-subtitle-md text-[var(--cds-color-grey-975)] mb-4">Recent certificates</h3>
+      <ul className="space-y-4">
+        {items.map((item) => (
+          <li key={item.title} className="border-b border-[var(--cds-color-grey-100)] pb-4 last:border-0 last:pb-0">
+            <p className="cds-action-secondary text-[var(--cds-color-grey-975)] mb-2 line-clamp-2">{item.title}</p>
+            <div className="flex flex-wrap gap-4">
+              <button type="button" className="cds-action-secondary text-[var(--cds-color-blue-700)] hover:underline">
+                Add to LinkedIn
+              </button>
+              <button type="button" className="cds-action-secondary text-[var(--cds-color-blue-700)] hover:underline">
+                View certificate
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
 
-/* ------------------------------------------------------------------ */
-/*  Main Content — Course Cards                                       */
-/* ------------------------------------------------------------------ */
+/** Unenrolled / not-started course rows — copy from Figma List (node 1421:8278), Video Preview V2 */
+const GOOGLE_DA_PROGRAM_NOT_STARTED_LIST = [
+  { title: 'Ask Questions to Make Data-Driven Decisions', courseNum: 2 },
+  { title: 'Prepare Data for Exploration', courseNum: 3 },
+  { title: 'Process Data from Dirty to Clean', courseNum: 4 },
+  { title: 'Analyze Data to Answer Questions', courseNum: 5 },
+  { title: 'Share Data Through the Art of Visualization', courseNum: 6 },
+  { title: 'Data Analysis with R Programming', courseNum: 7 },
+] as const;
 
-function SpecializationCard({
-  onResume,
+const GOOGLE_DA_PROGRAM_TOTAL_COURSES = 7;
+
+/** Next-video row — IBM Generative AI program (Figma Video Preview V2 ~1422:3608). */
+const OTHER_PROGRAMS_NEXT_VIDEO_TITLE = 'Discovering Data Skill Sets';
+
+function FeaturedInProgressProgramCard({
+  courseData,
+  activeLesson,
+  onContinue,
+  assessmentResults,
 }: {
-  onResume: () => void;
+  courseData: CourseData;
+  activeLesson: Lesson;
+  onContinue: () => void;
+  assessmentResults?: Record<string, number> | null;
 }) {
-  const [expanded, setExpanded] = useState(false);
-  const [activeCourse, setActiveCourse] = useState(0);
+  const totalLessons = courseData.modules.reduce((a, m) => a + m.lessons.length, 0);
+  const completedLessons = courseData.modules.reduce(
+    (a, m) => a + m.lessons.filter((l) => l.status === Status.COMPLETED).length,
+    0
+  );
+  const pct = courseCompletionDisplayPercent(completedLessons, totalLessons);
+  const moduleCount = courseData.modules.length;
+
+  const activeModuleIndex = useMemo(
+    () => courseData.modules.findIndex((m) => m.lessons.some((l) => l.id === activeLesson.id)),
+    [courseData.modules, activeLesson.id]
+  );
+  const mi = activeModuleIndex >= 0 ? activeModuleIndex : 0;
+  const currentModule = courseData.modules[mi] ?? courseData.modules[0];
+  const featuredLesson =
+    currentModule?.lessons.find((l) => l.id === activeLesson.id) ??
+    currentModule?.lessons.find((l) => l.status !== Status.COMPLETED) ??
+    currentModule?.lessons[0];
+
+  const [aiSummaryOpen, setAiSummaryOpen] = useState(false);
+  const [aiSummaryReplayKey, setAiSummaryReplayKey] = useState(0);
+
+  const handleAiSummaryClick = useCallback(() => {
+    setAiSummaryOpen(true);
+    setAiSummaryReplayKey((k) => k + 1);
+  }, []);
+
+  const onAiEntranceConsumed = useCallback(() => {}, []);
+
+  const aiSummaryBodyContext = useMemo<AiSummaryBodyContext>(() => {
+    const lessonTitle = featuredLesson?.title ?? activeLesson.title;
+    const tl = lessonTitle.toLowerCase();
+    const keywords: string[] = [];
+    if (tl.includes('chart')) keywords.push('charts');
+    if (tl.includes('visual')) keywords.push('visualizations');
+    if (tl.includes('data')) keywords.push('data analysis');
+    if (tl.includes('clean')) keywords.push('data cleaning');
+    if (tl.includes('practice') || tl.includes('best')) keywords.push('best practices');
+    const uniqueTopics = [...new Set(keywords)].slice(0, 3);
+    const explore = uniqueTopics.length > 0 ? uniqueTopics.join(', ') : 'core course topics';
+    return {
+      courseProgressDescription: `Today you'll explore ${explore}. Complete your daily goal and keep your streak going!`,
+      careerGoal: 'Data Analyst',
+      moduleFocus: 'your enrolled program',
+      moduleSkills: 'analytics and visualization skills',
+      assessmentScorePercent: averageAssessmentScorePercent(assessmentResults),
+    };
+  }, [featuredLesson?.title, activeLesson.title, assessmentResults]);
+
+  const lessonBlock = (
+    <div className="min-w-0 flex-1">
+      <p className="cds-action-secondary text-[var(--cds-color-grey-975)]">
+        {featuredLesson?.title ?? activeLesson.title}
+      </p>
+      <p className="cds-body-secondary mt-1 text-[var(--cds-color-grey-600)]">
+        Course {mi + 1} of {moduleCount} · {pct}% complete · Estimated completion: May 30, 2025
+      </p>
+    </div>
+  );
+
+  const actionsRow = (
+    <div className="flex shrink-0 flex-wrap items-center gap-3 sm:justify-end sm:pt-0.5">
+      <button
+        type="button"
+        onClick={handleAiSummaryClick}
+        aria-expanded={aiSummaryOpen}
+        aria-controls="proto-ai-summary-featured-in-progress"
+        className="inline-flex items-center gap-1.5 rounded-[var(--cds-border-radius-100)] border border-[var(--cds-color-grey-400)] bg-[var(--cds-color-white)] px-4 py-2 cds-action-secondary text-[var(--cds-color-grey-975)] transition-colors hover:bg-[var(--cds-color-grey-25)]"
+      >
+        <span className="material-symbols-rounded text-[var(--cds-color-blue-700)]" style={{ fontSize: 20 }}>
+          auto_awesome
+        </span>
+        AI summary
+      </button>
+      <button
+        type="button"
+        onClick={onContinue}
+        className="rounded-[var(--cds-border-radius-100)] bg-[var(--cds-color-blue-700)] px-5 py-2 cds-action-secondary text-[var(--cds-color-white)] hover:bg-[var(--cds-color-blue-800)] transition-colors"
+      >
+        Continue
+      </button>
+    </div>
+  );
 
   return (
-    <div className="rounded-[var(--cds-border-radius-200)] border border-[var(--cds-color-grey-100)] bg-[var(--cds-color-white)] overflow-hidden">
-      {/* Top section: image + info */}
-      <div className="flex gap-4 p-5 pb-0">
-        <img
-          src="/course2/sensory-cert-hero.png"
-          alt="Essentials of Sensory Science"
-          className="h-[100px] w-[100px] shrink-0 rounded-[var(--cds-border-radius-100)] object-cover"
-          onError={(e) => {
-            (e.target as HTMLImageElement).src = '/course2/UC-Davis-Emblem.png';
-          }}
-        />
-        <div className="min-w-0 flex-1">
-          <div className="flex items-start justify-between gap-2">
-            <h3 className="cds-subtitle-md text-[var(--cds-color-grey-975)]">
-              Essentials of Sensory Science
-            </h3>
-            <button type="button" className="shrink-0 text-[var(--cds-color-grey-600)] hover:text-[var(--cds-color-grey-975)]">
-              <span className="material-symbols-rounded" style={{ fontSize: 20 }}>more_horiz</span>
-            </button>
+    <div className="rounded-[var(--cds-border-radius-200)] border border-[var(--cds-color-grey-100)] bg-[var(--cds-color-white)] shadow-[var(--cds-elevation-level1)] overflow-hidden">
+      <div className="p-5">
+        <div className="flex items-start gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--cds-border-radius-100)] border border-[var(--cds-color-grey-100)] bg-[var(--cds-color-white)]">
+            <img
+              src={courseData.logoUrl || '/google-logo-9822%201.svg'}
+              alt=""
+              className="h-6 w-6 object-contain"
+            />
           </div>
-          <p className={`cds-body-secondary text-[var(--cds-color-grey-600)] mt-1 ${expanded ? '' : 'line-clamp-3'}`}>
-            {SENSORY_DESCRIPTION}
-          </p>
-          <button
-            type="button"
-            onClick={() => setExpanded(!expanded)}
-            className="cds-action-secondary text-[var(--cds-color-blue-700)] hover:underline mt-1 flex items-center gap-0.5"
-          >
-            {expanded ? 'Less' : 'More'}
-            <span className="material-symbols-rounded" style={{ fontSize: 16 }}>
-              {expanded ? 'expand_less' : 'expand_more'}
-            </span>
-          </button>
-        </div>
-      </div>
-
-      {/* Course selector row */}
-      <div className="px-5 pt-3 pb-3 flex items-center gap-3">
-        <span className="cds-body-secondary text-[var(--cds-color-grey-600)] shrink-0">
-          {SENSORY_COURSES.length} courses
-        </span>
-        <div className="flex gap-2">
-          {SENSORY_COURSES.map((_, idx) => (
-            <button
-              key={idx}
-              type="button"
-              onClick={() => setActiveCourse(idx)}
-              className={`flex h-7 w-7 items-center justify-center rounded-full cds-body-secondary transition-colors ${
-                idx === activeCourse
-                  ? 'border-2 border-[var(--cds-color-blue-700)] text-[var(--cds-color-blue-700)]'
-                  : 'bg-[var(--cds-color-grey-100)] text-[var(--cds-color-grey-600)]'
-              }`}
-            >
-              {idx + 1}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Expand/collapse chevron */}
-      <div className="flex justify-center pb-1">
-        <span className="material-symbols-rounded text-[var(--cds-color-grey-400)]" style={{ fontSize: 20 }}>
-          expand_more
-        </span>
-      </div>
-
-      {/* Active sub-course row */}
-      <div className="border-t border-[var(--cds-color-grey-100)] flex items-center gap-4 px-5 py-4">
-        <img
-          src="/course2/UC-Davis-Emblem.png"
-          alt="UC Davis"
-          className="h-14 w-14 shrink-0 rounded-[var(--cds-border-radius-100)] object-contain bg-[var(--cds-color-grey-25)] p-1"
-        />
-        <div className="min-w-0 flex-1">
-          <p className="cds-action-secondary text-[var(--cds-color-grey-975)]">
-            {SENSORY_COURSES[activeCourse]}
-          </p>
-          <p className="cds-body-tertiary text-[var(--cds-color-grey-600)] mt-0.5">
-            Started
-          </p>
-          <div className="mt-1.5 flex items-center gap-3">
-            <div className="flex items-center gap-2 flex-1 min-w-0">
-              <span className="cds-body-tertiary text-[var(--cds-color-grey-600)] shrink-0">
-                Progress: 2%
-              </span>
-              <div className="h-1.5 flex-1 rounded-full bg-[var(--cds-color-grey-100)] overflow-hidden">
-                <div className="h-full rounded-full bg-[var(--cds-color-green-700)]" style={{ width: '2%' }} />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-start justify-between gap-2">
+              <h2 className="cds-subtitle-md text-[var(--cds-color-grey-975)] leading-snug">{courseData.title}</h2>
+              <div className="flex shrink-0 items-center text-[var(--cds-color-grey-500)]">
+                <span className="material-symbols-rounded" style={{ fontSize: 22 }} aria-hidden>
+                  expand_more
+                </span>
               </div>
+            </div>
+            <div className="mt-2 flex flex-col gap-3 sm:mt-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+              {lessonBlock}
+              {actionsRow}
             </div>
           </div>
         </div>
-        <div className="flex shrink-0 flex-col items-end gap-2">
-          <span className="cds-body-tertiary text-[var(--cds-color-grey-600)] flex items-center gap-1 whitespace-nowrap">
-            <span className="material-symbols-rounded" style={{ fontSize: 16 }}>flag</span>
-            Ends on Mar 30, 2026
-          </span>
-          <button
-            type="button"
-            onClick={onResume}
-            className="cds-action-secondary rounded-[var(--cds-border-radius-100)] bg-[var(--cds-color-blue-700)] px-5 py-1.5 text-[var(--cds-color-white)] hover:bg-[var(--cds-color-blue-800)] transition-colors"
-          >
-            Resume
-          </button>
+
+        <div className="mt-4 h-1 w-full overflow-hidden rounded-full bg-[var(--cds-color-grey-100)]">
+          <div
+            className="h-full rounded-full bg-[var(--cds-color-purple-700)] transition-all"
+            style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
+            role="progressbar"
+            aria-valuenow={pct}
+            aria-valuemin={0}
+            aria-valuemax={100}
+          />
+        </div>
+
+        {aiSummaryOpen ? (
+          <div className="mt-4 min-w-0">
+            <AiTodaySummaryCard
+              domId="proto-ai-summary-featured-in-progress"
+              summaryRootClassName="mt-0 w-full max-w-full"
+              activityStateId="course-progress"
+              bodyContext={aiSummaryBodyContext}
+              start
+              playEntranceAnimation
+              replayKey={aiSummaryReplayKey}
+              onEntranceAnimationConsumed={onAiEntranceConsumed}
+            />
+          </div>
+        ) : null}
+
+        <ul className="mt-4 divide-y divide-[var(--cds-color-grey-100)] border-t border-[var(--cds-color-grey-100)]">
+          {GOOGLE_DA_PROGRAM_NOT_STARTED_LIST.map((row) => (
+            <li key={row.title} className="py-2">
+              <p className="cds-action-secondary text-[var(--cds-color-grey-975)] line-clamp-2">{row.title}</p>
+              <p className="cds-body-secondary mt-0.5 text-[var(--cds-color-grey-600)]">
+                Course {row.courseNum} of {GOOGLE_DA_PROGRAM_TOTAL_COURSES} · Not started
+              </p>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+function OtherProgramsRow({
+  onContinue,
+  assessmentResults,
+}: {
+  onContinue: () => void;
+  assessmentResults?: Record<string, number> | null;
+}) {
+  const [aiSummaryOpen, setAiSummaryOpen] = useState(false);
+  const [aiSummaryReplayKey, setAiSummaryReplayKey] = useState(0);
+  const [pillGradientBorder, setPillGradientBorder] = useState(false);
+
+  const handleAiSummaryClick = useCallback(() => {
+    setAiSummaryOpen(true);
+    setAiSummaryReplayKey((k) => k + 1);
+    setPillGradientBorder(true);
+  }, []);
+
+  useEffect(() => {
+    if (!pillGradientBorder) return undefined;
+    const t = window.setTimeout(() => {
+      setPillGradientBorder(false);
+    }, AI_SUMMARY_REVEAL_DELAY_MS);
+    return () => window.clearTimeout(t);
+  }, [pillGradientBorder, aiSummaryReplayKey]);
+
+  const onAiEntranceConsumed = useCallback(() => {}, []);
+
+  const aiSummaryBodyContext = useMemo<AiSummaryBodyContext>(() => {
+    const tl = OTHER_PROGRAMS_NEXT_VIDEO_TITLE.toLowerCase();
+    const keywords: string[] = [];
+    if (tl.includes('chart')) keywords.push('charts');
+    if (tl.includes('visual')) keywords.push('visualizations');
+    if (tl.includes('data')) keywords.push('data analysis');
+    if (tl.includes('clean')) keywords.push('data cleaning');
+    if (tl.includes('skill')) keywords.push('skill sets');
+    if (tl.includes('practice') || tl.includes('best')) keywords.push('best practices');
+    const uniqueTopics = [...new Set(keywords)].slice(0, 3);
+    const explore = uniqueTopics.length > 0 ? uniqueTopics.join(', ') : 'core course topics';
+    return {
+      courseProgressDescription: `Today you'll explore ${explore}. Complete your daily goal and keep your streak going!`,
+      careerGoal: 'Data Analyst',
+      moduleFocus: 'your other in-progress programs',
+      moduleSkills: 'analytics and visualization skills',
+      assessmentScorePercent: averageAssessmentScorePercent(assessmentResults),
+    };
+  }, [assessmentResults]);
+
+  return (
+    <div
+      className={`${aiSummaryOpen ? 'overflow-visible' : 'overflow-hidden'} rounded-[var(--cds-border-radius-200)] border border-[var(--cds-color-grey-100)] bg-[var(--cds-color-white)] shadow-[var(--cds-elevation-level1)]`}
+    >
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,5fr)_minmax(0,8fr)] lg:items-stretch">
+        <div className="min-w-0 w-full border-b border-[var(--cds-color-grey-100)] px-4 py-4 sm:px-4 sm:py-5 lg:border-b-0 lg:py-5 lg:pr-6">
+          <div className="flex flex-col gap-0.5">
+            <div className="flex h-6 items-center gap-1">
+              <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--cds-border-radius-50)] border border-[var(--cds-color-grey-100)] bg-[var(--cds-color-white)]">
+                <span className="cds-body-tertiary leading-none text-[var(--cds-color-grey-975)]" style={{ fontSize: 9 }}>
+                  IBM
+                </span>
+              </div>
+            </div>
+            <p className="cds-subtitle-md mt-1.5 text-[var(--cds-color-grey-975)] leading-snug">
+              Generative AI: Prompt Engineering Basics
+            </p>
+            <p className="cds-body-secondary mt-1 text-[var(--cds-color-grey-600)]">
+              Course<span className="mx-0.5" aria-hidden>
+                ·
+              </span>
+              30% complete
+            </p>
+            <div className="mt-2 h-1 w-full max-w-full rounded-[2px] bg-[var(--cds-color-grey-50)]">
+              <div
+                className="h-full w-[30%] rounded-full border border-[var(--cds-color-white)] bg-[var(--cds-color-emphasis-quaternary-bg-strong)]"
+                role="progressbar"
+                aria-valuenow={30}
+                aria-valuemin={0}
+                aria-valuemax={100}
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="flex min-w-0 w-full items-stretch gap-2 p-3 sm:gap-3 sm:p-4">
+          <div className="flex min-w-0 flex-1 items-stretch gap-2">
+            {pillGradientBorder ? (
+              <div className="program-row-pill__loading-shell">
+                <div
+                  className={`program-row-pill__loading-shell-inner ${aiSummaryOpen ? 'justify-start' : 'justify-center'}`}
+                >
+                  <div
+                    className={`flex min-w-0 w-full flex-nowrap items-center gap-3 overflow-hidden px-3 sm:gap-4 sm:px-4 ${
+                      aiSummaryOpen ? 'py-1' : 'py-1.5 sm:py-2'
+                    }`}
+                  >
+                    <div className="-mr-[20pt] flex min-w-0 flex-1 flex-col justify-center gap-0 overflow-hidden pr-1">
+                      <p className="cds-subtitle-sm min-w-0 truncate whitespace-nowrap text-[var(--cds-color-grey-975)] leading-tight">
+                        {OTHER_PROGRAMS_NEXT_VIDEO_TITLE}
+                      </p>
+                      <div className="mt-0.5 flex items-center gap-1 whitespace-nowrap cds-body-secondary text-[var(--cds-color-grey-600)]">
+                        <span className="material-symbols-rounded shrink-0 text-[var(--cds-color-grey-600)]" style={{ fontSize: 12 }}>
+                          smart_display
+                        </span>
+                        Video (1 min)
+                      </div>
+                    </div>
+                    <div className="ml-auto flex shrink-0 items-center gap-2 self-center">
+                      <button
+                        type="button"
+                        onClick={handleAiSummaryClick}
+                        aria-expanded={aiSummaryOpen}
+                        aria-controls="proto-ai-summary-other-programs-row"
+                        className="flex h-12 w-12 items-center justify-center rounded-[var(--cds-border-radius-100)] border border-[var(--cds-color-blue-700)] bg-[var(--cds-color-white)] text-[var(--cds-color-blue-700)] transition-colors hover:bg-[var(--cds-color-blue-25)]"
+                        aria-label="AI summary"
+                      >
+                        <span className="material-symbols-rounded" style={{ fontSize: 22 }}>
+                          auto_awesome
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={onContinue}
+                        className="flex h-12 min-w-[72px] items-center justify-center rounded-[var(--cds-border-radius-100)] bg-[var(--cds-color-blue-700)] px-4 text-[var(--cds-color-white)] transition-colors hover:bg-[var(--cds-color-blue-800)]"
+                        aria-label="Play"
+                      >
+                        <span className="material-symbols-rounded" style={{ fontSize: 24 }}>
+                          play_arrow
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div
+                className={`flex min-w-0 flex-1 flex-col bg-[var(--cds-color-white)] ${
+                  aiSummaryOpen
+                    ? 'overflow-hidden rounded-[var(--cds-border-radius-200)] border border-[var(--cds-color-purple-700)]'
+                    : 'rounded-[calc((var(--cds-border-radius-100)+var(--cds-border-radius-200))/2)] border border-[var(--cds-color-grey-100)]'
+                } ${aiSummaryOpen ? 'justify-start' : 'justify-center'}`}
+              >
+                {aiSummaryOpen ? (
+                  <div className="min-w-0 rounded-t-[var(--cds-border-radius-200)] bg-[var(--cds-color-white)] px-3 pb-1 pt-1 sm:px-4 sm:pb-1 sm:pt-1">
+                    <AiTodaySummaryCard
+                      containment="nested"
+                      domId="proto-ai-summary-other-programs-row"
+                      summaryRootClassName="mt-0 w-full min-w-0 max-w-full"
+                      activityStateId="course-progress"
+                      bodyContext={aiSummaryBodyContext}
+                      start
+                      playEntranceAnimation
+                      replayKey={aiSummaryReplayKey}
+                      onEntranceAnimationConsumed={onAiEntranceConsumed}
+                      omitAnalyzingPhase
+                    />
+                  </div>
+                ) : null}
+                <div
+                  className={`flex min-w-0 w-full flex-nowrap items-center gap-3 overflow-hidden px-3 sm:gap-4 sm:px-4 ${
+                    aiSummaryOpen
+                      ? 'rounded-b-[var(--cds-border-radius-200)] bg-[var(--cds-color-white)] py-1'
+                      : 'py-1.5 sm:py-2'
+                  }`}
+                >
+                  <div className="-mr-[20pt] flex min-w-0 flex-1 flex-col justify-center gap-0 overflow-hidden pr-1">
+                    <p className="cds-subtitle-sm min-w-0 truncate whitespace-nowrap text-[var(--cds-color-grey-975)] leading-tight">
+                      {OTHER_PROGRAMS_NEXT_VIDEO_TITLE}
+                    </p>
+                    <div className="mt-0.5 flex items-center gap-1 whitespace-nowrap cds-body-secondary text-[var(--cds-color-grey-600)]">
+                      <span className="material-symbols-rounded shrink-0 text-[var(--cds-color-grey-600)]" style={{ fontSize: 12 }}>
+                        smart_display
+                      </span>
+                      Video (1 min)
+                    </div>
+                  </div>
+                  <div className="ml-auto flex shrink-0 items-center gap-2 self-center">
+                    <button
+                      type="button"
+                      onClick={handleAiSummaryClick}
+                      aria-expanded={aiSummaryOpen}
+                      aria-controls="proto-ai-summary-other-programs-row"
+                      className="flex h-12 w-12 items-center justify-center rounded-[var(--cds-border-radius-100)] border border-[var(--cds-color-blue-700)] bg-[var(--cds-color-white)] text-[var(--cds-color-blue-700)] transition-colors hover:bg-[var(--cds-color-blue-25)]"
+                      aria-label="AI summary"
+                    >
+                      <span className="material-symbols-rounded" style={{ fontSize: 22 }}>
+                        auto_awesome
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onContinue}
+                      className="flex h-12 min-w-[72px] items-center justify-center rounded-[var(--cds-border-radius-100)] bg-[var(--cds-color-blue-700)] px-4 text-[var(--cds-color-white)] transition-colors hover:bg-[var(--cds-color-blue-800)]"
+                      aria-label="Play"
+                    >
+                      <span className="material-symbols-rounded" style={{ fontSize: 24 }}>
+                        play_arrow
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={onContinue}
+              className="flex h-10 w-10 shrink-0 items-center justify-center self-center rounded-[var(--cds-border-radius-100)] text-[var(--cds-color-grey-600)] transition-colors hover:bg-[var(--cds-color-grey-25)]"
+              aria-label="More actions"
+            >
+              <span className="material-symbols-rounded" style={{ fontSize: 20 }}>
+                more_horiz
+              </span>
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -502,82 +731,23 @@ function SpecializationCard({
 
 function PickUpBanner() {
   return (
-    <div className="flex items-start gap-3 rounded-[var(--cds-border-radius-200)] border border-[var(--cds-color-yellow-200)] bg-[var(--cds-color-yellow-25)] px-5 py-4">
-      <span className="material-symbols-rounded text-[var(--cds-color-yellow-700)] shrink-0 mt-0.5" style={{ fontSize: 20 }}>
+    <div className="flex flex-col gap-4 sm:flex-row sm:items-start rounded-[var(--cds-border-radius-200)] border border-[var(--cds-color-yellow-200)] bg-[var(--cds-color-yellow-25)] px-5 py-4">
+      <span className="material-symbols-rounded text-[var(--cds-color-yellow-700)] shrink-0 sm:mt-0.5" style={{ fontSize: 20 }}>
         info
       </span>
       <div className="min-w-0 flex-1">
-        <p className="cds-action-secondary text-[var(--cds-color-grey-975)]">
-          Pick up where you left off
-        </p>
+        <p className="cds-action-secondary text-[var(--cds-color-grey-975)]">Pick up where you left off</p>
         <p className="cds-body-secondary text-[var(--cds-color-grey-700)] mt-0.5">
-          Don't let the great things you learned fade away! Reset your deadlines and complete your assignments every week.
+          Don&apos;t let the great things you learned fade away! Reset your deadlines and complete your assignments every
+          week.
         </p>
       </div>
       <button
         type="button"
-        className="cds-action-secondary shrink-0 rounded-[var(--cds-border-radius-100)] border border-[var(--cds-color-red-700)] px-4 py-1.5 text-[var(--cds-color-red-700)] hover:bg-[var(--cds-color-red-25)] transition-colors whitespace-nowrap"
+        className="cds-action-secondary shrink-0 self-start rounded-[var(--cds-border-radius-100)] border border-[var(--cds-color-red-700)] px-4 py-1.5 text-[var(--cds-color-red-700)] hover:bg-[var(--cds-color-red-25)] transition-colors whitespace-nowrap"
       >
         Reset my deadlines
       </button>
-    </div>
-  );
-}
-
-function SecondCourseCard({
-  courseData,
-  onContinue,
-}: {
-  courseData: CourseData;
-  onContinue: () => void;
-}) {
-  const totalLessons = courseData.modules.reduce((a, m) => a + m.lessons.length, 0);
-  const completedLessons = courseData.modules.reduce(
-    (a, m) => a + m.lessons.filter((l) => l.status === Status.COMPLETED).length,
-    0
-  );
-  const pct = courseCompletionDisplayPercent(completedLessons, totalLessons);
-
-  return (
-    <div className="rounded-[var(--cds-border-radius-200)] border border-[var(--cds-color-grey-100)] bg-[var(--cds-color-white)] overflow-hidden">
-      <div className="flex gap-4 p-5">
-        <img
-          src="/google-logo-9822%201.svg"
-          alt="Google"
-          className="h-14 w-14 shrink-0 rounded-[var(--cds-border-radius-100)] object-contain bg-[var(--cds-color-grey-25)] p-1"
-        />
-        <div className="min-w-0 flex-1">
-          <div className="flex items-start justify-between gap-2">
-            <h3 className="cds-subtitle-md text-[var(--cds-color-grey-975)]">
-              Vibe Coding Essentials - Build Apps with AI
-            </h3>
-            <button type="button" className="shrink-0 text-[var(--cds-color-grey-600)] hover:text-[var(--cds-color-grey-975)]">
-              <span className="material-symbols-rounded" style={{ fontSize: 20 }}>more_horiz</span>
-            </button>
-          </div>
-          <p className="cds-body-secondary text-[var(--cds-color-grey-600)] mt-1 line-clamp-2">
-            Learn to build full-stack applications using AI coding assistants. This course covers prompt engineering for code generation, debugging with AI, and deploying modern web apps — no prior coding experience required.
-          </p>
-          <div className="mt-3 flex items-center gap-3">
-            <span className="cds-body-tertiary text-[var(--cds-color-grey-600)]">
-              Progress: {pct}%
-            </span>
-            <div className="h-1.5 w-32 rounded-full bg-[var(--cds-color-grey-100)] overflow-hidden">
-              <div
-                className="h-full rounded-full bg-[var(--cds-color-green-700)]"
-                style={{ width: `${pct}%` }}
-              />
-            </div>
-            <button
-              type="button"
-              onClick={onContinue}
-              className="cds-action-secondary text-[var(--cds-color-blue-700)] hover:underline ml-auto"
-            >
-              Continue learning
-            </button>
-          </div>
-        </div>
-      </div>
     </div>
   );
 }
@@ -586,82 +756,117 @@ function SecondCourseCard({
 /*  Main Component                                                    */
 /* ------------------------------------------------------------------ */
 
-export const MyLearning: React.FC<MyLearningProps> = ({
-  onContinueCourse,
-  courseData,
-}) => {
+export const MyLearning: React.FC<MyLearningProps> = (props) => {
+  const { onContinueCourse, activeLesson, courseData, assessmentResults } = props;
   const [activeTab, setActiveTab] = useState<TabId>('in-progress');
-  const [selectedCohort, setSelectedCohort] = useState<CohortId>('workingparents');
 
   return (
-    <div className="flex flex-col flex-1 overflow-y-auto max-w-[1440px] mx-auto bg-[var(--cds-color-white)] custom-scrollbar">
-      {/* Greeting header */}
-      <div className="px-6 py-6">
-        <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-full bg-[var(--cds-color-blue-700)] flex items-center justify-center text-[var(--cds-color-white)] cds-action-primary shrink-0">
-            PP
+    <div className="flex flex-1 flex-col overflow-y-auto bg-[var(--cds-color-white)] custom-scrollbar">
+      <div className="mx-auto w-full max-w-[1440px]">
+        {/* Hero — Figma purple band + illustration */}
+        <div className="relative overflow-hidden bg-[var(--cds-color-purple-25)] px-6 py-8">
+          <img
+            src="/Data analyst background.svg"
+            alt=""
+            className="pointer-events-none absolute bottom-0 right-0 h-[min(380px,52vh)] w-auto translate-x-[12%] translate-y-[18%] select-none opacity-[0.42]"
+          />
+          <div className="relative z-10 flex flex-wrap items-start gap-4">
+            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[var(--cds-color-blue-700)] text-[var(--cds-color-white)] cds-title-xs">
+              PP
+            </div>
+            <div className="min-w-0">
+              <h1 className="cds-title-sm text-[var(--cds-color-grey-975)]">Good morning, Priya</h1>
+              <p className="cds-body-secondary mt-2 text-[var(--cds-color-grey-600)]">
+                Your goal is to start your career as a{' '}
+                <span className="underline decoration-[var(--cds-color-grey-400)]">Data Analyst</span>{' '}
+                <button type="button" className="cds-action-secondary text-[var(--cds-color-blue-700)] hover:underline">
+                  Edit goal
+                </button>
+              </p>
+            </div>
           </div>
-          <div>
-            <h1 className="cds-title-xs text-[var(--cds-color-grey-975)]">Good morning, Priya</h1>
-            <p className="cds-body-secondary text-[var(--cds-color-grey-600)]">
-              Your goal is to start your career as a <span className="underline">Data Analyst</span>{'  '}<a href="#" className="text-[var(--cds-color-blue-700)]">Edit goal</a>
-            </p>
+        </div>
+
+        {/* Tabs */}
+        <div className="sticky top-0 z-10 border-b border-[var(--cds-color-grey-100)] bg-[var(--cds-color-white)] px-6">
+          <div className="-mb-px flex flex-wrap gap-x-6 gap-y-0">
+            {TABS.map((tab) => {
+              const isActive = tab.id === activeTab;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`cds-body-secondary border-b-2 py-3 transition-colors ${
+                    isActive
+                      ? 'border-[var(--cds-color-grey-975)] text-[var(--cds-color-grey-975)]'
+                      : 'border-transparent text-[var(--cds-color-grey-600)] hover:text-[var(--cds-color-grey-975)]'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
           </div>
         </div>
-      </div>
 
-      {/* Tabs — underline style per Figma */}
-      <div className="sticky top-0 z-10 bg-[var(--cds-color-white)] px-6 border-b border-[var(--cds-color-grey-100)]">
-        <div className="flex gap-6">
-          {TABS.map((tab) => {
-            const isActive = tab.id === activeTab;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={`cds-body-secondary py-3 transition-colors border-b-2 ${
-                  isActive
-                    ? 'border-[var(--cds-color-grey-975)] text-[var(--cds-color-grey-975)]'
-                    : 'border-transparent text-[var(--cds-color-grey-600)] hover:text-[var(--cds-color-grey-975)]'
-                }`}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
+        <div className="flex flex-col gap-6 px-6 pb-10 pt-6 lg:flex-row">
+          <div className="min-w-0 flex-1 space-y-5">
+            {activeTab === 'my-plan' && (
+              <div className="space-y-4">
+                <PickUpBanner />
+                <p className="cds-body-secondary text-[var(--cds-color-grey-600)]">
+                  Your plan highlights deadlines, recommended weekly minutes, and the next certificate milestone. Switch to
+                  &quot;In progress&quot; to continue your primary program.
+                </p>
+              </div>
+            )}
+
+            {activeTab === 'in-progress' && (
+              <>
+                <FeaturedInProgressProgramCard
+                  courseData={courseData}
+                  activeLesson={activeLesson}
+                  onContinue={onContinueCourse}
+                  assessmentResults={assessmentResults}
+                />
+                <OtherProgramsRow onContinue={onContinueCourse} assessmentResults={assessmentResults} />
+              </>
+            )}
+
+            {activeTab === 'saved' && (
+              <EmptyTab
+                icon="bookmark"
+                title="Saved courses"
+                body="Courses you save will appear here so you can come back to them later."
+              />
+            )}
+
+            {activeTab === 'completed' && (
+              <EmptyTab
+                icon="check_circle"
+                title="Completed courses"
+                body="Courses you finish will appear here along with your certificates."
+              />
+            )}
+
+            {activeTab === 'skills' && (
+              <EmptyTab
+                icon="psychology"
+                title="Skills"
+                body="Track skill assessments, practice recommendations, and role-aligned skill paths here."
+              />
+            )}
+
+            {activeTab === 'certificates' && <RecentCertificates />}
+          </div>
+
+          <aside className="hidden w-full shrink-0 flex-col gap-4 lg:flex lg:w-[380px] xl:w-[400px]">
+            <TodaysGoals />
+            <LearningPlanCalendar />
+            {activeTab !== 'certificates' ? <RecentCertificates /> : null}
+          </aside>
         </div>
-      </div>
-
-      {/* Two-column content */}
-      <div className="flex gap-6 px-6 pb-10 pt-6">
-        {/* Main content - left */}
-        <div className="flex-1 min-w-0 space-y-5">
-          {activeTab === 'in-progress' && (
-            <>
-              <SpecializationCard onResume={onContinueCourse} />
-              <SecondCourseCard courseData={courseData} onContinue={onContinueCourse} />
-            </>
-          )}
-
-          {activeTab === 'saved' && (
-            <EmptyTab icon="bookmark" title="Saved courses" body="Courses you save will appear here so you can come back to them later." />
-          )}
-
-          {activeTab === 'completed' && (
-            <EmptyTab icon="check_circle" title="Completed courses" body="Courses you finish will appear here along with your certificates." />
-          )}
-
-          {activeTab === 'skills' && (
-            <EmptyTab icon="workspace_premium" title="Certificates & Badges" body="Your earned certificates and badges will appear here." />
-          )}
-        </div>
-
-        {/* Right sidebar */}
-        <aside className="hidden md:flex w-[400px] shrink-0 flex-col gap-4">
-          <LearningPlanCalendar />
-          <CohortLeaderboard selectedCohort={selectedCohort} onSelectCohort={setSelectedCohort} />
-        </aside>
       </div>
     </div>
   );

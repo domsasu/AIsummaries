@@ -199,11 +199,11 @@ input, button, textarea, select {
   transform: translate(-50%, -50%);
   background: conic-gradient(
     from 0deg,
-    #9333ea 0deg,
+    var(--cds-color-purple-700) 0deg,
     var(--cds-color-blue-700) 90deg,
-    #9333ea 180deg,
+    var(--cds-color-purple-700) 180deg,
     var(--cds-color-blue-700) 270deg,
-    #9333ea 360deg
+    var(--cds-color-purple-700) 360deg
   );
   animation: ai-summary-border-rotate 1.75s linear infinite;
 }
@@ -222,6 +222,62 @@ input, button, textarea, select {
   z-index: 1;
   background: var(--cds-color-white);
   border-radius: calc(var(--cds-border-radius-200) - 1px);
+}
+
+/* Nested inside another surface — flush corners, no double frame (Video Preview V2) */
+.ai-summary-card--loading.ai-summary-card--nested {
+  border-radius: 0;
+  isolation: isolate;
+}
+
+.ai-summary-card--loading.ai-summary-card--nested .ai-summary-card__inner--nested {
+  border-radius: 0;
+}
+
+/* Other programs row — pill uses same conic stroke as AI summary while analyzing (Video Preview V2) */
+.program-row-pill__loading-shell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  flex: 1 1 0%;
+  padding: 1px;
+  overflow: hidden;
+  border-radius: calc((var(--cds-border-radius-100) + var(--cds-border-radius-200)) / 2);
+  isolation: isolate;
+}
+
+.program-row-pill__loading-shell::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 220%;
+  height: 220%;
+  transform: translate(-50%, -50%);
+  background: conic-gradient(
+    from 0deg,
+    var(--cds-color-purple-700) 0deg,
+    var(--cds-color-blue-700) 90deg,
+    var(--cds-color-purple-700) 180deg,
+    var(--cds-color-blue-700) 270deg,
+    var(--cds-color-purple-700) 360deg
+  );
+  animation: ai-summary-border-rotate 1.75s linear infinite;
+  z-index: 0;
+}
+
+.program-row-pill__loading-shell-inner {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  background: var(--cds-color-white);
+  border-radius: calc((var(--cds-border-radius-100) + var(--cds-border-radius-200)) / 2 - 1px);
 }
 
 /* Sparkle Burst Animation */
