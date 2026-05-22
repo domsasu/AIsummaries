@@ -521,6 +521,7 @@ function OtherProgramsRow({
   const [aiSummaryOpen, setAiSummaryOpen] = useState(false);
   const [aiSummaryReplayKey, setAiSummaryReplayKey] = useState(0);
   const [pillGradientBorder, setPillGradientBorder] = useState(false);
+  const [resumeCtaRevealed, setResumeCtaRevealed] = useState(false);
 
   const handleAiSummaryClick = useCallback(() => {
     setAiSummaryOpen(true);
@@ -536,7 +537,17 @@ function OtherProgramsRow({
     return () => window.clearTimeout(t);
   }, [pillGradientBorder, aiSummaryReplayKey]);
 
-  const onAiEntranceConsumed = useCallback(() => {}, []);
+  useEffect(() => {
+    if (!aiSummaryOpen) {
+      setResumeCtaRevealed(false);
+      return;
+    }
+    setResumeCtaRevealed(false);
+  }, [aiSummaryOpen, aiSummaryReplayKey]);
+
+  const onAiEntranceConsumed = useCallback(() => {
+    setResumeCtaRevealed(true);
+  }, []);
 
   const aiSummaryBodyContext = useMemo<AiSummaryBodyContext>(() => {
     const tl = OTHER_PROGRAMS_NEXT_VIDEO_TITLE.toLowerCase();
@@ -557,6 +568,27 @@ function OtherProgramsRow({
       assessmentScorePercent: averageAssessmentScorePercent(assessmentResults),
     };
   }, [assessmentResults]);
+
+  const playResumeCta = (
+    <button
+      type="button"
+      onClick={onContinue}
+      className={`flex h-12 items-center justify-center rounded-[var(--cds-border-radius-100)] bg-[var(--cds-color-blue-700)] cds-action-secondary text-[var(--cds-color-white)] transition-[min-width,padding,gap,transform,opacity] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-[var(--cds-color-blue-800)] ${
+        aiSummaryOpen
+          ? resumeCtaRevealed
+            ? 'min-w-[120px] gap-1.5 px-5 sm:min-w-[132px] scale-100 opacity-100'
+            : 'min-w-[72px] gap-0 px-4 scale-[0.98] opacity-[0.88]'
+          : 'min-w-[72px] shrink-0 gap-0 px-4'
+      }`}
+      aria-label={aiSummaryOpen ? (resumeCtaRevealed ? 'Resume' : 'Play') : 'Play'}
+      aria-busy={aiSummaryOpen && !resumeCtaRevealed ? true : undefined}
+    >
+      <span className="material-symbols-rounded shrink-0" style={{ fontSize: 24 }}>
+        play_arrow
+      </span>
+      {aiSummaryOpen && resumeCtaRevealed ? <span className="max-w-[5.5rem] truncate sm:max-w-[6.5rem]">Resume</span> : null}
+    </button>
+  );
 
   return (
     <div
@@ -616,29 +648,30 @@ function OtherProgramsRow({
                         Video (1 min)
                       </div>
                     </div>
-                    <div className="ml-auto flex shrink-0 items-center gap-2 self-center">
+                    <div
+                      className={
+                        aiSummaryOpen
+                          ? 'ml-auto flex shrink-0 items-center gap-0 self-center'
+                          : 'ml-auto flex shrink-0 items-center gap-2 self-center'
+                      }
+                    >
                       <button
                         type="button"
                         onClick={handleAiSummaryClick}
                         aria-expanded={aiSummaryOpen}
                         aria-controls="proto-ai-summary-other-programs-row"
-                        className="flex h-12 w-12 items-center justify-center rounded-[var(--cds-border-radius-100)] border border-[var(--cds-color-blue-700)] bg-[var(--cds-color-white)] text-[var(--cds-color-blue-700)] transition-colors hover:bg-[var(--cds-color-blue-25)]"
+                        className={`flex h-12 shrink-0 items-center justify-center rounded-[var(--cds-border-radius-100)] transition-all duration-300 ease-out ${
+                          aiSummaryOpen
+                            ? 'pointer-events-none w-0 min-w-0 scale-95 overflow-hidden border-0 p-0 opacity-0'
+                            : 'w-12 border border-[var(--cds-color-blue-700)] bg-[var(--cds-color-white)] text-[var(--cds-color-blue-700)] hover:bg-[var(--cds-color-blue-25)]'
+                        }`}
                         aria-label="AI summary"
                       >
                         <span className="material-symbols-rounded" style={{ fontSize: 22 }}>
                           auto_awesome
                         </span>
                       </button>
-                      <button
-                        type="button"
-                        onClick={onContinue}
-                        className="flex h-12 min-w-[72px] items-center justify-center rounded-[var(--cds-border-radius-100)] bg-[var(--cds-color-blue-700)] px-4 text-[var(--cds-color-white)] transition-colors hover:bg-[var(--cds-color-blue-800)]"
-                        aria-label="Play"
-                      >
-                        <span className="material-symbols-rounded" style={{ fontSize: 24 }}>
-                          play_arrow
-                        </span>
-                      </button>
+                      {playResumeCta}
                     </div>
                   </div>
                 </div>
@@ -685,29 +718,30 @@ function OtherProgramsRow({
                       Video (1 min)
                     </div>
                   </div>
-                  <div className="ml-auto flex shrink-0 items-center gap-2 self-center">
+                  <div
+                    className={
+                      aiSummaryOpen
+                        ? 'ml-auto flex shrink-0 items-center gap-0 self-center'
+                        : 'ml-auto flex shrink-0 items-center gap-2 self-center'
+                    }
+                  >
                     <button
                       type="button"
                       onClick={handleAiSummaryClick}
                       aria-expanded={aiSummaryOpen}
                       aria-controls="proto-ai-summary-other-programs-row"
-                      className="flex h-12 w-12 items-center justify-center rounded-[var(--cds-border-radius-100)] border border-[var(--cds-color-blue-700)] bg-[var(--cds-color-white)] text-[var(--cds-color-blue-700)] transition-colors hover:bg-[var(--cds-color-blue-25)]"
+                      className={`flex h-12 shrink-0 items-center justify-center rounded-[var(--cds-border-radius-100)] transition-all duration-300 ease-out ${
+                        aiSummaryOpen
+                          ? 'pointer-events-none w-0 min-w-0 scale-95 overflow-hidden border-0 p-0 opacity-0'
+                          : 'w-12 border border-[var(--cds-color-blue-700)] bg-[var(--cds-color-white)] text-[var(--cds-color-blue-700)] hover:bg-[var(--cds-color-blue-25)]'
+                      }`}
                       aria-label="AI summary"
                     >
                       <span className="material-symbols-rounded" style={{ fontSize: 22 }}>
                         auto_awesome
                       </span>
                     </button>
-                    <button
-                      type="button"
-                      onClick={onContinue}
-                      className="flex h-12 min-w-[72px] items-center justify-center rounded-[var(--cds-border-radius-100)] bg-[var(--cds-color-blue-700)] px-4 text-[var(--cds-color-white)] transition-colors hover:bg-[var(--cds-color-blue-800)]"
-                      aria-label="Play"
-                    >
-                      <span className="material-symbols-rounded" style={{ fontSize: 24 }}>
-                        play_arrow
-                      </span>
-                    </button>
+                    {playResumeCta}
                   </div>
                 </div>
               </div>
